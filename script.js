@@ -2,13 +2,13 @@
 //
 // How it works, in 4 steps:
 //   1. You add subjects (name, exam date, difficulty). They are saved in localStorage.
-//   2. buildPlan() goes through every day from today until the last exam.
+//   2. buildPlan() walks every day from today until the last exam.
 //   3. For each study hour of the day it picks the subject with the highest priority:
-//         priority = difficulty / daysLeft / (hoursAlreadyGiven + 1)
-//      - harder subject  -> higher priority
-//      - closer exam     -> higher priority (smaller daysLeft)
-//      - already studied a lot -> lower priority, so time gets shared
-//   4. render() draws the days. Ticking a task saves it in localStorage too.
+//        priority = difficulty / daysLeft / (hoursAlreadyGiven + 1)
+//      - harder subject -> higher priority
+//      - closer exam    -> higher priority (fewer days left)
+//      - already studied a lot -> lower priority, so the time is shared
+//   4. render() draws the page. Ticking a task is saved in localStorage too.
 
 // ---------- Text in two languages ----------
 const TEXT = {
@@ -21,7 +21,7 @@ const TEXT = {
     footer: 'A practice project by Hassan El Shazly. HTML, CSS and plain JavaScript. Your data stays in your browser (localStorage).',
     today: 'Today', exam: 'Exam', review: 'last review', h: 'h',
     errName: 'Please type a subject name.', errDate: 'Pick an exam date.', errPast: 'The exam date must be after today.',
-    examOn: 'Exam', daysLeft: (n) => (n === 1 ? '1 day left' : n + ' days left'),
+    daysLeft: (n) => (n === 1 ? '1 day left' : n + ' days left'),
     done: (a, b) => a + ' of ' + b + ' hours done', confirmClear: 'Delete all subjects and progress?', lang: 'en-GB', btn: 'عربي',
   },
   ar: {
@@ -33,97 +33,114 @@ const TEXT = {
     footer: 'مشروع تدريبي بواسطة حسن الشاذلي. HTML وCSS وJavaScript عادي. بياناتك بتفضل في متصفحك (localStorage).',
     today: 'النهارده', exam: 'امتحان', review: 'مراجعة أخيرة', h: 'س',
     errName: 'اكتب اسم المادة.', errDate: 'اختار تاريخ الامتحان.', errPast: 'تاريخ الامتحان لازم يكون بعد النهارده.',
-    examOn: 'الامتحان', daysLeft: (n) => (n === 1 ? 'فاضل يوم' : 'فاضل ' + n + ' يوم'),
+    daysLeft: (n) => (n === 1 ? 'فاضل يوم' : 'فاضل ' + n + ' يوم'),
     done: (a, b) => 'خلصت ' + a + ' من ' + b + ' ساعة', confirmClear: 'تمسح كل المواد والتقدم؟', lang: 'ar-EG', btn: 'English',
   },
 };
 
+// The dot color of each subject, in order. Starts again after 6 subjects.
 const COLORS = ['#ffd84d', '#7fd6b2', '#ff9f80', '#9db4ff', '#e3a7ff', '#b7e36a'];
 
 // ---------- Saved data ----------
-let state = JSON.parse(localStorage.getItem('planner') || 'null') || {
-  lang: 'en',
-  hours: 3,
-  subjects: [], // { id, name, exam: 'YYYY-MM-DD', difficulty: 1-3, color }
-  done: {},     // { 'date|subjectId': true }
-};
-// Older saved data has no daysOff yet
-if (!Array.isArray(state.daysOff)) state.daysOff = []; // weekday numbers, 0 = Sunday ... 6 = Saturday
+const STORAGE_KEY = 'planner';
+
+// What we save: subjects, ticks, hours per day, language, days off.
+// The default values cover a first visit and data saved by an older version of the page.
+const SAVED = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+let state = { lang: 'en', hours: 3, subjects: [], done: {}, daysOff: [], ...SAVED };
+
 function save() {
-  localStorage.setItem('planner', JSON.stringify(state));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
 
-// ---------- Helpers ----------
+// ---------- Small helpers ----------
 const $ = (id) => document.getElementById(id);
-const t = (key) => TEXT[state.lang][key];
-const DAY = 24 * 60 * 60 * 1000;
+const text = (key) => TEXT[state.lang][key];
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-// Dates are handled as "YYYY-MM-DD" strings, built from local time (no timezone surprises)
+// Build one element: make('span', 'dot', '3 h')
+function make(tag, className, content) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (content !== undefined) element.textContent = content;
+  return element;
+}
+
+// Dates are kept as "YYYY-MM-DD" strings built from local time, so there are
+// no timezone surprises.
 function toKey(date) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return y + '-' + m + '-' + d;
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return year + '-' + month + '-' + day;
 }
+
 function fromKey(key) {
-  const [y, m, d] = key.split('-').map(Number);
-  return new Date(y, m - 1, d);
+  const [year, month, day] = key.split('-').map(Number);
+  return new Date(year, month - 1, day);
 }
-function daysBetween(a, b) {
-  return Math.round((fromKey(b) - fromKey(a)) / DAY);
+
+function daysBetween(start, end) {
+  return Math.round((fromKey(end) - fromKey(start)) / DAY_MS);
 }
-function addDays(key, n) {
-  const d = fromKey(key);
-  d.setDate(d.getDate() + n);
-  return toKey(d);
+
+function addDays(key, amount) {
+  const date = fromKey(key);
+  date.setDate(date.getDate() + amount);
+  return toKey(date);
+}
+
+function formatDate(key) {
+  return fromKey(key).toLocaleDateString(text('lang'), { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 // ---------- The planning algorithm ----------
 function buildPlan() {
   const todayKey = toKey(new Date());
-  const upcoming = state.subjects.filter((s) => s.exam >= todayKey);
+  const upcoming = state.subjects.filter((subject) => subject.exam >= todayKey);
   if (upcoming.length === 0) return [];
 
-  const lastExam = upcoming.map((s) => s.exam).sort().pop();
-  const given = {}; // hours given so far to each subject
-  upcoming.forEach((s) => (given[s.id] = 0));
+  const lastExam = upcoming.map((subject) => subject.exam).sort().pop();
+  const hoursGiven = {}; // hours each subject already got in this plan
+  upcoming.forEach((subject) => (hoursGiven[subject.id] = 0));
+
+  // How much a subject wants the next hour: harder and closer means a bigger number.
+  function priority(subject, dayKey) {
+    return subject.difficulty / daysBetween(dayKey, subject.exam) / (hoursGiven[subject.id] + 1);
+  }
 
   const days = [];
-  for (let key = todayKey; key <= lastExam; key = addDays(key, 1)) {
-    const day = { date: key, tasks: [], exams: [] };
+  for (let dayKey = todayKey; dayKey <= lastExam; dayKey = addDays(dayKey, 1)) {
+    const exams = upcoming.filter((subject) => subject.exam === dayKey); // exams on this day
+    const open = upcoming.filter((subject) => subject.exam > dayKey);    // subjects still to study
+    const isDayOff = state.daysOff.includes(fromKey(dayKey).getDay());
+    const tasks = [];
 
-    // Subjects whose exam is today are shown as exams, no studying for them
-    day.exams = upcoming.filter((s) => s.exam === key);
-
-    // Subjects we can still study: exam is after this day
-    const open = upcoming.filter((s) => s.exam > key);
-    const isDayOff = state.daysOff.includes(fromKey(key).getDay());
     if (open.length > 0 && !isDayOff) {
-      // The day before an exam is "last review" day for that subject
-      const eve = open.filter((s) => daysBetween(key, s.exam) === 1);
-      const counts = {};
+      // The day before an exam is "last review" for that subject
+      const eve = open.filter((subject) => daysBetween(dayKey, subject.exam) === 1);
+      const hoursToday = {}; // subject id -> hours on this day
 
-      for (let h = 0; h < state.hours; h++) {
-        // On the eve of an exam, the first hour always goes to that subject
-        let pick;
-        if (h === 0 && eve.length > 0) {
-          pick = eve[0];
-        } else {
-          pick = open
-            .map((s) => ({ s, p: s.difficulty / daysBetween(key, s.exam) / (given[s.id] + 1) }))
-            .sort((a, b) => b.p - a.p)[0].s;
-        }
-        given[pick.id]++;
-        counts[pick.id] = (counts[pick.id] || 0) + 1;
+      for (let hour = 0; hour < state.hours; hour++) {
+        // The first hour of an exam eve always goes to that subject
+        const pick =
+          hour === 0 && eve.length > 0
+            ? eve[0]
+            : open.reduce((best, subject) => (priority(subject, dayKey) > priority(best, dayKey) ? subject : best));
+
+        hoursGiven[pick.id]++;
+        hoursToday[pick.id] = (hoursToday[pick.id] || 0) + 1;
       }
 
-      Object.keys(counts).forEach((id) => {
-        const subject = open.find((s) => s.id === id);
-        day.tasks.push({ subject, hours: counts[id], review: eve.includes(subject) });
-      });
+      for (const subjectId of Object.keys(hoursToday)) {
+        const subject = open.find((item) => item.id === subjectId);
+        tasks.push({ subject, hours: hoursToday[subjectId], review: eve.includes(subject) });
+      }
     }
-    days.push(day);
+
+    days.push({ date: dayKey, exams, tasks });
   }
+
   return days;
 }
 
@@ -131,68 +148,86 @@ function buildPlan() {
 function render() {
   document.documentElement.lang = state.lang;
   document.documentElement.dir = state.lang === 'ar' ? 'rtl' : 'ltr';
-  document.querySelectorAll('[data-i18n]').forEach((el) => (el.textContent = t(el.dataset.i18n)));
-  $('lang-btn').textContent = t('btn');
+  document.querySelectorAll('[data-i18n]').forEach((element) => (element.textContent = text(element.dataset.i18n)));
+  $('lang-btn').textContent = text('btn');
   $('lang-btn').setAttribute('aria-label', state.lang === 'en' ? 'Switch to Arabic' : 'Switch to English');
   $('hours').value = state.hours;
-  document.title = t('title');
+  document.title = text('title');
   renderDaysOff();
   renderSubjects();
   renderPlan();
 }
 
-// One small toggle per weekday. Starts on Sunday, labels follow the chosen language.
+// One small checkbox per weekday, starting on Sunday. Labels follow the chosen language.
 function renderDaysOff() {
   const box = $('days-off');
   box.innerHTML = '';
-  for (let wd = 0; wd < 7; wd++) {
-    const label = document.createElement('label');
-    label.className = 'dow';
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    input.checked = state.daysOff.includes(wd);
-    const span = document.createElement('span');
-    // 2023-01-01 was a Sunday, so day number wd + 1 gives the right weekday
-    span.textContent = new Date(2023, 0, wd + 1).toLocaleDateString(t('lang'), { weekday: 'short' });
-    input.addEventListener('change', () => {
-      state.daysOff = input.checked ? state.daysOff.concat(wd) : state.daysOff.filter((d) => d !== wd);
+
+  for (let weekday = 0; weekday < 7; weekday++) {
+    const label = make('label', 'dow');
+    const checkbox = make('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = state.daysOff.includes(weekday);
+
+    // 2023-01-01 was a Sunday, so weekday + 1 gives the right day of the week
+    const dayName = new Date(2023, 0, weekday + 1).toLocaleDateString(text('lang'), { weekday: 'short' });
+
+    checkbox.addEventListener('change', () => {
+      state.daysOff = checkbox.checked
+        ? state.daysOff.concat(weekday)
+        : state.daysOff.filter((day) => day !== weekday);
       save();
-      renderPlan();
+      renderPlan(); // only the plan changes, the rest of the page stays as it is
     });
-    label.append(input, span);
+
+    label.append(checkbox, make('span', '', dayName));
     box.appendChild(label);
   }
 }
 
+// The list of subjects, earliest exam first.
 function renderSubjects() {
   const list = $('subject-list');
   list.innerHTML = '';
   const todayKey = toKey(new Date());
-  state.subjects
-    .slice()
-    .sort((a, b) => a.exam.localeCompare(b.exam))
-    .forEach((s) => {
-      const li = document.createElement('li');
-      const left = daysBetween(todayKey, s.exam);
-      li.innerHTML =
-        '<span class="swatch"></span><div class="info"><strong></strong><small></small></div>' +
-        '<button class="remove" type="button" aria-label="Remove">&times;</button>';
-      li.querySelector('.swatch').style.background = s.color;
-      li.querySelector('strong').textContent = s.name; // textContent keeps user text safe
-      li.querySelector('small').textContent = formatDate(s.exam) + (left >= 0 ? ' \u00b7 ' + t('daysLeft')(left) : '');
-      li.querySelector('.remove').addEventListener('click', () => {
-        state.subjects = state.subjects.filter((x) => x.id !== s.id);
-        // Also forget the ticks of this subject, so old data does not pile up in localStorage
-        Object.keys(state.done).forEach((key) => {
-          if (key.endsWith('|' + s.id)) delete state.done[key];
-        });
-        save();
-        render();
-      });
-      list.appendChild(li);
+
+  const byExamDate = state.subjects.slice().sort((a, b) => a.exam.localeCompare(b.exam));
+
+  for (const subject of byExamDate) {
+    const daysLeftCount = daysBetween(todayKey, subject.exam);
+    const swatch = make('span', 'swatch');
+    swatch.style.background = subject.color;
+
+    const info = make('div', 'info');
+    info.append(
+      make('strong', '', subject.name), // textContent, so the user's own text stays safe
+      make('small', '', formatDate(subject.exam) + (daysLeftCount >= 0 ? ' \u00b7 ' + text('daysLeft')(daysLeftCount) : ''))
+    );
+
+    const removeButton = make('button', 'remove', '\u00d7');
+    removeButton.type = 'button';
+    removeButton.setAttribute('aria-label', 'Remove');
+    removeButton.addEventListener('click', () => {
+      state.subjects = state.subjects.filter((item) => item.id !== subject.id);
+      dropTicksFor(subject.id); // forget its ticks, so old data does not pile up
+      save();
+      render();
     });
+
+    const row = make('li');
+    row.append(swatch, info, removeButton);
+    list.appendChild(row);
+  }
 }
 
+// Forget the ticked tasks of a subject that was deleted.
+function dropTicksFor(subjectId) {
+  for (const key of Object.keys(state.done)) {
+    if (key.endsWith('|' + subjectId)) delete state.done[key];
+  }
+}
+
+// The plan itself: one card per day, with a checkbox per task.
 function renderPlan() {
   const plan = buildPlan();
   const box = $('plan');
@@ -200,87 +235,78 @@ function renderPlan() {
   $('empty').style.display = plan.length ? 'none' : 'block';
 
   const todayKey = toKey(new Date());
-  let total = 0;
-  let finished = 0;
+  let totalHours = 0;
+  let finishedHours = 0;
 
-  plan.forEach((day, i) => {
+  plan.forEach((day, index) => {
     const date = fromKey(day.date);
-    const el = document.createElement('div');
-    el.className = 'day' + (day.date === todayKey ? ' today' : '') + (day.exams.length ? ' exam-day' : '');
-    el.style.animationDelay = Math.min(i * 30, 400) + 'ms';
+    const dayCard = make('div', 'day' + (day.date === todayKey ? ' today' : '') + (day.exams.length ? ' exam-day' : ''));
+    dayCard.style.animationDelay = Math.min(index * 30, 400) + 'ms'; // days slide in one after another
 
-    const chip = document.createElement('div');
-    chip.className = 'date-chip';
-    chip.innerHTML = '<span class="dwd"></span><span class="dnum"></span><span class="dmon"></span>';
-    chip.querySelector('.dwd').textContent = date.toLocaleDateString(t('lang'), { weekday: 'short' });
-    chip.querySelector('.dnum').textContent = date.getDate();
-    chip.querySelector('.dmon').textContent = date.toLocaleDateString(t('lang'), { month: 'short' });
-    if (day.date === todayKey) {
-      chip.insertAdjacentHTML('beforeend', '<span class="today-badge"></span>');
-      chip.querySelector('.today-badge').textContent = t('today');
+    // Date chip: short weekday, day number, short month
+    const chip = make('div', 'date-chip');
+    chip.append(
+      make('span', 'dwd', date.toLocaleDateString(text('lang'), { weekday: 'short' })),
+      make('span', 'dnum', String(date.getDate())),
+      make('span', 'dmon', date.toLocaleDateString(text('lang'), { month: 'short' }))
+    );
+    if (day.date === todayKey) chip.append(make('span', 'today-badge', text('today')));
+    dayCard.appendChild(chip);
+
+    const taskBox = make('div', 'tasks');
+
+    // Exams on this day are shown as a label, with no study time.
+    for (const subject of day.exams) {
+      taskBox.appendChild(make('div', 'exam-tag', text('exam') + ': ' + subject.name));
     }
-    el.appendChild(chip);
 
-    const tasks = document.createElement('div');
-    tasks.className = 'tasks';
+    for (const task of day.tasks) {
+      const taskId = day.date + '|' + task.subject.id;
+      totalHours += task.hours;
+      if (state.done[taskId]) finishedHours += task.hours;
 
-    day.exams.forEach((s) => {
-      const row = document.createElement('div');
-      row.className = 'exam-tag';
-      row.textContent = t('exam') + ': ' + s.name;
-      tasks.appendChild(row);
-    });
-
-    day.tasks.forEach((task) => {
-      const id = day.date + '|' + task.subject.id;
-      total += task.hours;
-      if (state.done[id]) finished += task.hours;
-
-      const label = document.createElement('label');
-      label.className = 'task' + (state.done[id] ? ' done' : '');
-      label.innerHTML = '<input type="checkbox" /><span class="dot"></span><span class="name"></span><span class="hrs"></span>';
-      const box2 = label.querySelector('input');
-      box2.checked = !!state.done[id];
-      label.querySelector('.dot').style.background = task.subject.color;
-      label.querySelector('.name').textContent = task.subject.name;
-      if (task.review) {
-        label.querySelector('.name').insertAdjacentHTML('beforeend', '<span class="review-tag"></span>');
-        label.querySelector('.review-tag').textContent = t('review');
-      }
-      label.querySelector('.hrs').textContent = task.hours + ' ' + t('h');
-      box2.addEventListener('change', () => {
-        if (box2.checked) state.done[id] = true;
-        else delete state.done[id];
+      const checkbox = make('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = Boolean(state.done[taskId]);
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked) state.done[taskId] = true;
+        else delete state.done[taskId];
         save();
         renderPlan();
       });
-      tasks.appendChild(label);
-    });
 
-    el.appendChild(tasks);
-    box.appendChild(el);
+      const dot = make('span', 'dot');
+      dot.style.background = task.subject.color;
+
+      const name = make('span', 'name', task.subject.name);
+      if (task.review) name.appendChild(make('span', 'review-tag', text('review')));
+
+      const row = make('label', 'task' + (state.done[taskId] ? ' done' : ''));
+      row.append(checkbox, dot, name, make('span', 'hrs', task.hours + ' ' + text('h')));
+      taskBox.appendChild(row);
+    }
+
+    dayCard.appendChild(taskBox);
+    box.appendChild(dayCard);
   });
 
-  const pct = total ? Math.round((finished / total) * 100) : 0;
-  $('bar-fill').style.width = pct + '%';
-  $('progress-text').textContent = total ? t('done')(finished, total) : '';
-}
-
-function formatDate(key) {
-  return fromKey(key).toLocaleDateString(t('lang'), { day: 'numeric', month: 'short', year: 'numeric' });
+  const percent = totalHours ? Math.round((finishedHours / totalHours) * 100) : 0;
+  $('bar-fill').style.width = percent + '%';
+  $('progress-text').textContent = totalHours ? text('done')(finishedHours, totalHours) : '';
 }
 
 // ---------- Events ----------
-$('subject-form').addEventListener('submit', (e) => {
-  e.preventDefault();
+$('subject-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+
   const name = $('subject').value.trim();
   const exam = $('exam').value;
   const error = $('form-error');
   error.textContent = '';
 
-  if (!name) return (error.textContent = t('errName'));
-  if (!exam) return (error.textContent = t('errDate'));
-  if (exam <= toKey(new Date())) return (error.textContent = t('errPast'));
+  if (!name) return (error.textContent = text('errName'));
+  if (!exam) return (error.textContent = text('errDate'));
+  if (exam <= toKey(new Date())) return (error.textContent = text('errPast'));
 
   state.subjects.push({
     id: 's' + Date.now(),
@@ -295,8 +321,7 @@ $('subject-form').addEventListener('submit', (e) => {
 });
 
 $('hours').addEventListener('change', () => {
-  const n = Math.min(8, Math.max(1, Number($('hours').value) || 1));
-  state.hours = n;
+  state.hours = Math.min(8, Math.max(1, Number($('hours').value) || 1));
   save();
   render();
 });
@@ -308,14 +333,14 @@ $('lang-btn').addEventListener('click', () => {
 });
 
 $('clear-btn').addEventListener('click', () => {
-  if (!confirm(t('confirmClear'))) return;
+  if (!confirm(text('confirmClear'))) return;
   state.subjects = [];
   state.done = {};
   save();
   render();
 });
 
-// Date input: the earliest allowed day is tomorrow
+// The date input only accepts tomorrow or later.
 $('exam').min = addDays(toKey(new Date()), 1);
 
 render();

@@ -4,6 +4,8 @@ A small tool I built while learning JavaScript. Add your subjects and exam dates
 
 **Live:** https://hassan-el-shazly.github.io/study-planner/
 
+![Screenshot of the Study Planner with a plan built for one subject](screenshot.jpg)
+
 ## What it does
 - Add subjects with an exam date and a difficulty (easy, medium, hard)
 - Builds a day-by-day plan from today to the last exam
@@ -12,6 +14,7 @@ A small tool I built while learning JavaScript. Add your subjects and exam dates
 - Tick tasks as done, with a progress bar
 - Arabic / English switch (the page flips to right-to-left)
 - Everything is saved in your browser with `localStorage`. No server, no account.
+- The language button tells screen readers what it switches to
 
 ## How the plan is made
 For every study hour of every day, the app gives the hour to the subject with the highest priority:

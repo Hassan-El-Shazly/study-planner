@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Study Planner</title>
+  <meta name="description" content="A small study planner: add subjects and exam dates, get a day-by-day plan. Practice project by Hassan El Shazly." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <header class="topbar">
+    <h1 class="brand" data-i18n="title">Study Planner</h1>
+    <button id="lang-btn" class="lang-btn" type="button" aria-label="Switch language">عربي</button>
+  </header>
+
+  <main class="layout">
+
+    <section class="panel add-panel">
+      <h2 data-i18n="addTitle">Add a subject</h2>
+      <form id="subject-form" novalidate>
+        <label>
+          <span data-i18n="subject">Subject</span>
+          <input id="subject" type="text" maxlength="40" required />
+        </label>
+        <label>
+          <span data-i18n="examDate">Exam date</span>
+          <input id="exam" type="date" required />
+        </label>
+        <label>
+          <span data-i18n="difficulty">How hard is it for you?</span>
+          <select id="difficulty">
+            <option value="1" data-i18n="easy">Easy</option>
+            <option value="2" selected data-i18n="medium">Medium</option>
+            <option value="3" data-i18n="hard">Hard</option>
+          </select>
+        </label>
+        <button type="submit" class="btn" data-i18n="addBtn">Add subject</button>
+        <p id="form-error" class="form-error" role="alert"></p>
+      </form>
+
+      <h2 class="sub-title" data-i18n="settings">Your study time</h2>
+      <label>
+        <span data-i18n="hours">Hours per day</span>
+        <input id="hours" type="number" min="1" max="8" value="3" />
+      </label>
+
+      <h2 class="sub-title" data-i18n="subjectsTitle">Subjects</h2>
+      <ul id="subject-list" class="subject-list"></ul>
+      <button id="clear-btn" class="link-btn" type="button" data-i18n="clearAll">Clear everything</button>
+    </section>
+
+    <section class="panel plan-panel">
+      <div class="plan-head">
+        <h2 data-i18n="planTitle">Your plan</h2>
+        <div class="progress" aria-live="polite">
+          <div class="bar"><div id="bar-fill" class="bar-fill"></div></div>
+          <span id="progress-text"></span>
+        </div>
+      </div>
+      <div id="plan" class="plan"></div>
+      <p id="empty" class="empty" data-i18n="empty">Add a subject and its exam date. Your plan shows up here.</p>
+    </section>
+
+  </main>
+
+  <footer class="footer">
+    <p data-i18n="footer">A practice project by Hassan El Shazly. HTML, CSS and plain JavaScript. Your data stays in your browser (localStorage).</p>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>

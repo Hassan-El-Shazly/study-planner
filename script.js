@@ -133,6 +133,7 @@ function render() {
   document.documentElement.dir = state.lang === 'ar' ? 'rtl' : 'ltr';
   document.querySelectorAll('[data-i18n]').forEach((el) => (el.textContent = t(el.dataset.i18n)));
   $('lang-btn').textContent = t('btn');
+  $('lang-btn').setAttribute('aria-label', state.lang === 'en' ? 'Switch to Arabic' : 'Switch to English');
   $('hours').value = state.hours;
   document.title = t('title');
   renderDaysOff();

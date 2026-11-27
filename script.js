@@ -154,6 +154,10 @@ function renderSubjects() {
       li.querySelector('small').textContent = formatDate(s.exam) + (left >= 0 ? ' \u00b7 ' + t('daysLeft')(left) : '');
       li.querySelector('.remove').addEventListener('click', () => {
         state.subjects = state.subjects.filter((x) => x.id !== s.id);
+        // Also forget the ticks of this subject, so old data does not pile up in localStorage
+        Object.keys(state.done).forEach((key) => {
+          if (key.endsWith('|' + s.id)) delete state.done[key];
+        });
         save();
         render();
       });

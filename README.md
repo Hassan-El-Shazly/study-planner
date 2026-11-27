@@ -8,6 +8,7 @@ A small tool I built while learning JavaScript. Add your subjects and exam dates
 - Add subjects with an exam date and a difficulty (easy, medium, hard)
 - Builds a day-by-day plan from today to the last exam
 - Harder subjects and closer exams get more hours; the day before an exam is a "last review" day
+- Pick days off (for example Friday and Saturday) and no studying is planned on them
 - Tick tasks as done, with a progress bar
 - Arabic / English switch (the page flips to right-to-left)
 - Everything is saved in your browser with `localStorage`. No server, no account.
@@ -30,6 +31,6 @@ Harder subject, closer exam, and fewer hours given so far all push the number up
 - CSS: a notebook look with grid, dotted background and hard shadows
 
 ## Known limits
-It does not know about weekends off, or how much of a subject is already revised. It is a practice project, not a replacement for a real calendar.
+It does not know how much of a subject is already revised. It is a practice project, not a replacement for a real calendar.
 
 Fonts from Google Fonts. Built by Hassan El Shazly as a learning project.

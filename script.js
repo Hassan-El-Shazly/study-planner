@@ -16,7 +16,7 @@ const TEXT = {
     title: 'Study Planner', addTitle: 'Add a subject', subject: 'Subject', examDate: 'Exam date',
     difficulty: 'How hard is it for you?', easy: 'Easy', medium: 'Medium', hard: 'Hard',
     addBtn: 'Add subject', settings: 'Your study time', hours: 'Hours per day', subjectsTitle: 'Subjects',
-    clearAll: 'Clear everything', planTitle: 'Your plan',
+    clearAll: 'Clear everything', planTitle: 'Your plan', daysOff: 'Days off (no studying)',
     empty: 'Add a subject and its exam date. Your plan shows up here.',
     footer: 'A practice project by Hassan El Shazly. HTML, CSS and plain JavaScript. Your data stays in your browser (localStorage).',
     today: 'Today', exam: 'Exam', review: 'last review', h: 'h',
@@ -28,7 +28,7 @@ const TEXT = {
     title: 'مخطط المذاكرة', addTitle: 'أضف مادة', subject: 'المادة', examDate: 'تاريخ الامتحان',
     difficulty: 'صعوبتها عليك', easy: 'سهلة', medium: 'متوسطة', hard: 'صعبة',
     addBtn: 'أضف المادة', settings: 'وقت مذاكرتك', hours: 'ساعات المذاكرة في اليوم', subjectsTitle: 'المواد',
-    clearAll: 'مسح كل شيء', planTitle: 'خطتك',
+    clearAll: 'مسح كل شيء', planTitle: 'خطتك', daysOff: 'أيام إجازة (من غير مذاكرة)',
     empty: 'أضف مادة وتاريخ امتحانها وهتظهر خطتك هنا.',
     footer: 'مشروع تدريبي بواسطة حسن الشاذلي. HTML وCSS وJavaScript عادي. بياناتك بتفضل في متصفحك (localStorage).',
     today: 'النهارده', exam: 'امتحان', review: 'مراجعة أخيرة', h: 'س',
@@ -47,6 +47,8 @@ let state = JSON.parse(localStorage.getItem('planner') || 'null') || {
   subjects: [], // { id, name, exam: 'YYYY-MM-DD', difficulty: 1-3, color }
   done: {},     // { 'date|subjectId': true }
 };
+// Older saved data has no daysOff yet
+if (!Array.isArray(state.daysOff)) state.daysOff = []; // weekday numbers, 0 = Sunday ... 6 = Saturday
 function save() {
   localStorage.setItem('planner', JSON.stringify(state));
 }
@@ -95,7 +97,8 @@ function buildPlan() {
 
     // Subjects we can still study: exam is after this day
     const open = upcoming.filter((s) => s.exam > key);
-    if (open.length > 0) {
+    const isDayOff = state.daysOff.includes(fromKey(key).getDay());
+    if (open.length > 0 && !isDayOff) {
       // The day before an exam is "last review" day for that subject
       const eve = open.filter((s) => daysBetween(key, s.exam) === 1);
       const counts = {};
@@ -132,8 +135,32 @@ function render() {
   $('lang-btn').textContent = t('btn');
   $('hours').value = state.hours;
   document.title = t('title');
+  renderDaysOff();
   renderSubjects();
   renderPlan();
+}
+
+// One small toggle per weekday. Starts on Sunday, labels follow the chosen language.
+function renderDaysOff() {
+  const box = $('days-off');
+  box.innerHTML = '';
+  for (let wd = 0; wd < 7; wd++) {
+    const label = document.createElement('label');
+    label.className = 'dow';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = state.daysOff.includes(wd);
+    const span = document.createElement('span');
+    // 2023-01-01 was a Sunday, so day number wd + 1 gives the right weekday
+    span.textContent = new Date(2023, 0, wd + 1).toLocaleDateString(t('lang'), { weekday: 'short' });
+    input.addEventListener('change', () => {
+      state.daysOff = input.checked ? state.daysOff.concat(wd) : state.daysOff.filter((d) => d !== wd);
+      save();
+      renderPlan();
+    });
+    label.append(input, span);
+    box.appendChild(label);
+  }
 }
 
 function renderSubjects() {

@@ -33,6 +33,17 @@ Harder subject, closer exam, and fewer hours given so far all push the number up
 - Right-to-left layout with `dir="rtl"` and CSS logical properties
 - CSS: a notebook look with grid, dotted background and hard shadows
 
+## How to run it
+
+Nothing to install and nothing to build.
+
+```bash
+git clone https://github.com/Hassan-El-Shazly/study-planner.git
+cd study-planner
+python3 -m http.server 8000
+# http://localhost:8000
+```
+
 ## Known limits
 It does not know how much of a subject is already revised. It is a practice project, not a replacement for a real calendar.
 

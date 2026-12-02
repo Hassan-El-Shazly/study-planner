@@ -87,6 +87,11 @@ function toKey(date) {
   return year + '-' + month + '-' + day;
 }
 
+// Today's date as a "YYYY-MM-DD" key.
+function getTodayKey() {
+  return toKey(new Date());
+}
+
 function fromKey(key) {
   const [year, month, day] = key.split('-').map(Number);
   return new Date(year, month - 1, day);
@@ -108,7 +113,7 @@ function formatDate(key) {
 
 // ---------- The planning algorithm ----------
 function buildPlan() {
-  const todayKey = toKey(new Date());
+  const todayKey = getTodayKey();
   const upcoming = state.subjects.filter((subject) => subject.exam >= todayKey);
   if (upcoming.length === 0) return [];
 
@@ -201,7 +206,7 @@ function renderDaysOff() {
 function renderSubjects() {
   const list = $('subject-list');
   list.innerHTML = '';
-  const todayKey = toKey(new Date());
+  const todayKey = getTodayKey();
 
   const byExamDate = state.subjects.slice().sort((a, b) => a.exam.localeCompare(b.exam));
 
@@ -247,69 +252,88 @@ function renderPlan() {
   box.innerHTML = '';
   $('empty').style.display = plan.length ? 'none' : 'block';
 
-  const todayKey = toKey(new Date());
   let totalHours = 0;
   let finishedHours = 0;
-
   plan.forEach((day, index) => {
-    const date = fromKey(day.date);
-    const dayCard = make('div', 'day' + (day.date === todayKey ? ' today' : '') + (day.exams.length ? ' exam-day' : ''));
-    dayCard.style.animationDelay = Math.min(index * 30, 400) + 'ms'; // days slide in one after another
-
-    // Date chip: short weekday, day number, short month
-    const chip = make('div', 'date-chip');
-    chip.append(
-      make('span', 'dwd', date.toLocaleDateString(text('lang'), { weekday: 'short' })),
-      make('span', 'dnum', String(date.getDate())),
-      make('span', 'dmon', date.toLocaleDateString(text('lang'), { month: 'short' }))
-    );
-    if (day.date === todayKey) chip.append(make('span', 'today-badge', text('today')));
-    dayCard.appendChild(chip);
-
-    const taskBox = make('div', 'tasks');
-
-    // Exams on this day are shown as a label, with no study time.
-    for (const subject of day.exams) {
-      taskBox.appendChild(make('div', 'exam-tag', text('exam') + ': ' + subject.name));
-    }
-
+    box.appendChild(renderDayCard(day, index));
     for (const task of day.tasks) {
-      const taskId = day.date + '|' + task.subject.id;
       totalHours += task.hours;
-      if (state.done[taskId]) finishedHours += task.hours;
-
-      const checkbox = make('input');
-      checkbox.type = 'checkbox';
-      checkbox.checked = Boolean(state.done[taskId]);
-      checkbox.dataset.taskId = taskId;
-      checkbox.addEventListener('change', () => {
-        if (checkbox.checked) state.done[taskId] = true;
-        else delete state.done[taskId];
-        save();
-        renderPlan();
-        // The plan is redrawn, so put keyboard focus back on the same checkbox
-        const again = $('plan').querySelector('input[data-task-id="' + taskId + '"]');
-        if (again) again.focus();
-      });
-
-      const dot = make('span', 'dot');
-      dot.style.background = task.subject.color;
-
-      const name = make('span', 'name', task.subject.name);
-      if (task.review) name.appendChild(make('span', 'review-tag', text('review')));
-
-      const row = make('label', 'task' + (state.done[taskId] ? ' done' : ''));
-      row.append(checkbox, dot, name, make('span', 'hrs', task.hours + ' ' + text('h')));
-      taskBox.appendChild(row);
+      if (state.done[taskIdFor(day.date, task)]) finishedHours += task.hours;
     }
-
-    dayCard.appendChild(taskBox);
-    box.appendChild(dayCard);
   });
 
   const percent = totalHours ? Math.round((finishedHours / totalHours) * 100) : 0;
   $('bar-fill').style.width = percent + '%';
   $('progress-text').textContent = totalHours ? text('done')(finishedHours, totalHours) : '';
+}
+
+// One day of the plan: date chip, exam labels, then the study tasks.
+function renderDayCard(day, index) {
+  const isToday = day.date === getTodayKey();
+  const dayCard = make('div', 'day' + (isToday ? ' today' : '') + (day.exams.length ? ' exam-day' : ''));
+  dayCard.style.animationDelay = Math.min(index * 30, 400) + 'ms'; // days slide in one after another
+  dayCard.appendChild(renderDateChip(fromKey(day.date), isToday));
+
+  const taskBox = make('div', 'tasks');
+  // Exams on this day are shown as a label, with no study time.
+  for (const subject of day.exams) {
+    taskBox.appendChild(make('div', 'exam-tag', text('exam') + ': ' + subject.name));
+  }
+  for (const task of day.tasks) {
+    taskBox.appendChild(renderTask(day.date, task));
+  }
+
+  dayCard.appendChild(taskBox);
+  return dayCard;
+}
+
+// Date chip: short weekday, day number, short month. Today gets a badge.
+function renderDateChip(date, isToday) {
+  const chip = make('div', 'date-chip');
+  chip.append(
+    make('span', 'dwd', date.toLocaleDateString(text('lang'), { weekday: 'short' })),
+    make('span', 'dnum', String(date.getDate())),
+    make('span', 'dmon', date.toLocaleDateString(text('lang'), { month: 'short' }))
+  );
+  if (isToday) chip.append(make('span', 'today-badge', text('today')));
+  return chip;
+}
+
+// The key that saves one tick: the day and the subject.
+function taskIdFor(dayKey, task) {
+  return dayKey + '|' + task.subject.id;
+}
+
+// One study task: a checkbox, the subject colour dot, the name and the hours.
+function renderTask(dayKey, task) {
+  const taskId = taskIdFor(dayKey, task);
+  const isDone = Boolean(state.done[taskId]);
+
+  const checkbox = make('input');
+  checkbox.type = 'checkbox';
+  checkbox.checked = isDone;
+  checkbox.dataset.taskId = taskId;
+  checkbox.addEventListener('change', () => toggleTask(taskId, checkbox.checked));
+
+  const dot = make('span', 'dot');
+  dot.style.background = task.subject.color;
+
+  const name = make('span', 'name', task.subject.name);
+  if (task.review) name.appendChild(make('span', 'review-tag', text('review')));
+
+  const row = make('label', 'task' + (isDone ? ' done' : ''));
+  row.append(checkbox, dot, name, make('span', 'hrs', task.hours + ' ' + text('h')));
+  return row;
+}
+
+// Save a tick, redraw the plan, and put keyboard focus back on the same checkbox.
+function toggleTask(taskId, checked) {
+  if (checked) state.done[taskId] = true;
+  else delete state.done[taskId];
+  save();
+  renderPlan();
+  const again = $('plan').querySelector('input[data-task-id="' + taskId + '"]');
+  if (again) again.focus();
 }
 
 // ---------- Events ----------
@@ -319,11 +343,9 @@ $('subject-form').addEventListener('submit', (event) => {
   const name = $('subject').value.trim();
   const exam = $('exam').value;
   const error = $('form-error');
-  error.textContent = '';
-
-  if (!name) return (error.textContent = text('errName'));
-  if (!exam) return (error.textContent = text('errDate'));
-  if (exam <= toKey(new Date())) return (error.textContent = text('errPast'));
+  const problem = checkNewSubject(name, exam);
+  error.textContent = problem ? text(problem) : '';
+  if (problem) return;
 
   state.subjects.push({
     id: 's' + Date.now(),
@@ -358,6 +380,6 @@ $('clear-btn').addEventListener('click', () => {
 });
 
 // The date input only accepts tomorrow or later.
-$('exam').min = addDays(toKey(new Date()), 1);
+$('exam').min = addDays(getTodayKey(), 1);
 
 render();

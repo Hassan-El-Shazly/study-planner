@@ -46,11 +46,23 @@ const STORAGE_KEY = 'planner';
 
 // What we save: subjects, ticks, hours per day, language, days off.
 // The default values cover a first visit and data saved by an older version of the page.
-const SAVED = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+// If the saved data is damaged or storage is blocked, start fresh instead of breaking the page.
+function loadSaved() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+  } catch (error) {
+    return {};
+  }
+}
+const SAVED = loadSaved();
 let state = { lang: 'en', hours: 3, subjects: [], done: {}, daysOff: [], ...SAVED };
 
 function save() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (error) {
+    // Storage full or blocked: the page still works, the change just is not kept after reload.
+  }
 }
 
 // ---------- Small helpers ----------
@@ -206,12 +218,13 @@ function renderSubjects() {
 
     const removeButton = make('button', 'remove', '\u00d7');
     removeButton.type = 'button';
-    removeButton.setAttribute('aria-label', 'Remove');
+    removeButton.setAttribute('aria-label', 'Remove ' + subject.name); // name it, so screen readers know which subject
     removeButton.addEventListener('click', () => {
       state.subjects = state.subjects.filter((item) => item.id !== subject.id);
       dropTicksFor(subject.id); // forget its ticks, so old data does not pile up
       save();
       render();
+      $('subject').focus(); // the removed button is gone, so move focus somewhere useful
     });
 
     const row = make('li');
@@ -268,11 +281,15 @@ function renderPlan() {
       const checkbox = make('input');
       checkbox.type = 'checkbox';
       checkbox.checked = Boolean(state.done[taskId]);
+      checkbox.dataset.taskId = taskId;
       checkbox.addEventListener('change', () => {
         if (checkbox.checked) state.done[taskId] = true;
         else delete state.done[taskId];
         save();
         renderPlan();
+        // The plan is redrawn, so put keyboard focus back on the same checkbox
+        const again = $('plan').querySelector('input[data-task-id="' + taskId + '"]');
+        if (again) again.focus();
       });
 
       const dot = make('span', 'dot');

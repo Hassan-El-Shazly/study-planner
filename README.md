@@ -6,15 +6,12 @@ A small study planner I built to practise JavaScript. You add your subjects and 
 
 ![Screenshot of the planner with a plan for one subject](screenshot.jpg)
 
-*Screenshot note: `screenshot.jpg` shows the planner with one subject. When the layout changes, take a new screenshot of the page and replace the file.*
-
 ## What it does
 - Add subjects with an exam date and a difficulty
 - Builds a plan from today to your last exam
 - Harder subjects and closer exams get more hours, and the day before an exam is a review day
 - Pick your days off and nothing gets planned on them
 - Tick tasks as you finish them, with a progress bar
-- Keyboard-friendly: skip link, visible focus outlines, named buttons
 - Arabic and English, and the page flips to right-to-left
 - Everything saved in the browser with `localStorage`
 

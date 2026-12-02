@@ -12,12 +12,14 @@
 </head>
 <body>
 
+  <a class="skip-link" href="#main">Skip to content</a>
+
   <header class="topbar">
     <h1 class="brand" data-i18n="title">Study Planner</h1>
     <button id="lang-btn" class="lang-btn" type="button" aria-label="Switch language">عربي</button>
   </header>
 
-  <main class="layout">
+  <main class="layout" id="main">
 
     <section class="panel add-panel">
       <h2 data-i18n="addTitle">Add a subject</h2>
@@ -48,8 +50,8 @@
         <input id="hours" type="number" min="1" max="8" value="3" />
       </label>
 
-      <h2 class="sub-title" data-i18n="daysOff">Days off (no studying)</h2>
-      <div id="days-off" class="days-off"></div>
+      <h2 id="days-off-title" class="sub-title" data-i18n="daysOff">Days off (no studying)</h2>
+      <div id="days-off" class="days-off" role="group" aria-labelledby="days-off-title"></div>
 
       <h2 class="sub-title" data-i18n="subjectsTitle">Subjects</h2>
       <ul id="subject-list" class="subject-list"></ul>

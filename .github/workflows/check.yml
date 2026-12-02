@@ -1,0 +1,16 @@
+name: Check JavaScript
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Every JavaScript file must parse
+        run: find . -name "*.js" -not -path "./.git/*" -print0 | xargs -0 -n1 node --check
